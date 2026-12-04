@@ -1,6 +1,5 @@
 package com.tnl.snapnote.data
 
-import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,10 +40,18 @@ object NoteRepository {
         0xFF7A3E8E.toInt(), 0xFF2F6B3A.toInt(), 0xFF9C3D2E.toInt(),
     )
 
-    fun init(ctx: Context) {
+    /** baseDir: Android = filesDir, Windows = %APPDATA%\\TNL SnapNote. */
+    fun init(baseDir: File) {
         if (::base.isInitialized) return
-        base = ctx.filesDir
+        base = baseDir.apply { mkdirs() }
         load()
+    }
+
+    /** Chuyển thẻ con của một mục sang thẻ con khác (xếp cuối). */
+    fun moveEntryToCard(id: String, cardId: String) {
+        val nb = _state.value
+        val maxOrder = nb.entriesOf(cardId).maxOfOrNull { it.order } ?: 0.0
+        mutate { s -> s.copy(entries = s.entries.map { if (it.id == id) it.copy(cardId = cardId, order = maxOrder + 1.0, updatedAt = now()) else it }) }
     }
 
     private fun load() {

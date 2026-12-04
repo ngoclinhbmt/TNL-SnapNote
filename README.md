@@ -17,3 +17,13 @@ Số build nằm trong `version.properties`.
 
 Ký APK: mặc định dùng `keystore/dev.jks` (khoá thử nghiệm). Có thể thay bằng
 Secrets `KEYSTORE_BASE64`, `KS_PASS`, `KS_ALIAS`, `KS_KEY_PASS`.
+
+## Bản Windows (b3)
+
+Module `desktop` (Compose Desktop). Dùng chung module `shared` (dữ liệu, gộp, Drive) với Android.
+- Phím tắt mặc định: Ctrl+Alt+Shift+S (chụp vùng), Ctrl+Alt+Shift+A (toàn màn hình) – đăng ký bằng Win32 RegisterHotKey.
+- Chạy ẩn dưới khay hệ thống, tự chạy cùng Windows (HKCU\...\Run, `--tray`).
+- Đăng nhập Google qua trình duyệt (loopback + PKCE), OAuth client loại Desktop app: client_id trong
+  `desktop/src/main/resources/oauth.properties`, client_secret lấy từ GitHub Secret `DESKTOP_CLIENT_SECRET` lúc build.
+- Dữ liệu: %APPDATA%\TNL SnapNote\data\notebook.
+- Build: workflow "Build PC (Windows)" → `TNL-SnapNote-PC-b<số>-<commit>.msi` và `...-portable.zip`.

@@ -7,9 +7,7 @@ import android.net.NetworkCapabilities
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
-import com.tnl.snapnote.data.Merge
 import com.tnl.snapnote.data.NoteRepository
-import com.tnl.snapnote.data.NotebookJson
 import com.tnl.snapnote.data.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,10 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.tasks.await
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 
 data class SyncStatus(
     val running: Boolean = false,
@@ -39,8 +33,7 @@ data class SyncStatus(
  * Drive: TNL SnapNote/notebook.json + TNL SnapNote/images/<ảnh>.
  */
 object SyncManager {
-    const val DRIVE_FILE = "https://www.googleapis.com/auth/drive.file"
-    const val FOLDER = "TNL SnapNote"
+    const val DRIVE_FILE = SyncEngine.SCOPE_DRIVE_FILE
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -128,45 +121,7 @@ object SyncManager {
         }
 
         try {
-            val drive = DriveClient(token)
-            val folder = drive.ensureFolder("root", FOLDER)
-            val imgFolder = drive.ensureFolder(folder, "images")
-
-            // 1. Gộp sổ tay
-            val manifest = drive.findChild(folder, "notebook.json")
-            val remote = manifest?.let { NotebookJson.fromJson(String(drive.download(it.id))) }
-            val local = NoteRepository.snapshot()
-            val merged = if (remote != null) Merge.merge(local, remote) else Merge.merge(local, local)
-
-            // 2. Ảnh
-            val remoteImgs = drive.list("'$imgFolder' in parents and trashed = false").associateBy { it.name }
-            val needed = merged.entries.map { it.imageFile }.toHashSet()
-            var up = 0; var down = 0
-            for (name in needed) {
-                val f = NoteRepository.imageFile(name)
-                val r = remoteImgs[name]
-                if (r == null && f.exists()) {
-                    set("Đang tải ảnh lên… ${++up}", running = true)
-                    drive.create(imgFolder, name, "image/jpeg", f.readBytes())
-                } else if (r != null && !f.exists()) {
-                    set("Đang tải ảnh về… ${++down}", running = true)
-                    drive.downloadTo(r.id, f)
-                }
-            }
-            // Ảnh của mục đã xoá: chuyển vào thùng rác Drive (chỉ ảnh cũ hơn 1 ngày, tránh xoá nhầm ảnh máy khác vừa tải lên).
-            val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-            val cutoff = iso.format(Date(System.currentTimeMillis() - 24L * 3600 * 1000))
-            for ((name, r) in remoteImgs) {
-                if (name !in needed && r.createdTime.isNotEmpty() && r.createdTime < cutoff) runCatching { drive.trash(r.id) }
-            }
-
-            // 3. Ghi sổ tay lên Drive
-            val json = NotebookJson.toJson(merged).toByteArray()
-            if (manifest == null) drive.create(folder, "notebook.json", "application/json", json)
-            else drive.update(manifest.id, "application/json", json)
-
-            // 4. Ghi về máy
-            NoteRepository.applyMerged(merged)
+            SyncEngine.run(token) { set(it, running = true) }
             val now = System.currentTimeMillis()
             prefs.lastSyncAt = now
             _status.value = SyncStatus(lastAt = now, message = null)

@@ -97,7 +97,7 @@ class EditorActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        NoteRepository.init(this)
+        NoteRepository.init(filesDir)
         fromSession = intent.getBooleanExtra(EXTRA_FROM_SESSION, false)
         val entryId = intent.getStringExtra(EXTRA_ENTRY)
         val nb = NoteRepository.state.value

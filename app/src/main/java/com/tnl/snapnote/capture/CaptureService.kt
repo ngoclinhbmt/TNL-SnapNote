@@ -106,7 +106,7 @@ class CaptureService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         bgThread = HandlerThread("tnl-capture").apply { start() }
         bg = Handler(bgThread.looper)
-        NoteRepository.init(this)
+        NoteRepository.init(filesDir)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

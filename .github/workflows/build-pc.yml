@@ -1,0 +1,56 @@
+name: Build PC (Windows)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Read version
+        shell: bash
+        run: |
+          B=$(grep BUILD_NUMBER version.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "B=$B" >> "$GITHUB_ENV"
+          echo "SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: OAuth client secret from repo Secrets
+        shell: bash
+        env:
+          CSEC: ${{ secrets.DESKTOP_CLIENT_SECRET }}
+        run: |
+          if [ -z "$CSEC" ]; then
+            echo "::error::Thiếu Secret DESKTOP_CLIENT_SECRET (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          printf "\nclient_secret=%s\n" "$CSEC" >> desktop/src/main/resources/oauth.properties
+
+      - name: Build MSI + app folder
+        run: gradle :desktop:packageMsi :desktop:createDistributable --stacktrace --no-daemon
+
+      - name: Collect outputs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          $msi = Get-ChildItem -Recurse desktop/build/compose/binaries/main/msi -Filter *.msi | Select-Object -First 1
+          Copy-Item $msi.FullName "out/TNL-SnapNote-PC-b$env:B-$env:SHA.msi"
+          Compress-Archive -Path "desktop/build/compose/binaries/main/app/TNL SnapNote" -DestinationPath "out/TNL-SnapNote-PC-b$env:B-$env:SHA-portable.zip"
+          Get-ChildItem out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TNL-SnapNote-PC-b${{ env.B }}-${{ env.SHA }}
+          path: out/*

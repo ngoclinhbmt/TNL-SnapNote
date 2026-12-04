@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        NoteRepository.init(this)
+        NoteRepository.init(filesDir)
         accountCtl.account // khởi tạo sớm để đăng ký ActivityResult trước onStart
         handleIntent(intent)
         setContent {

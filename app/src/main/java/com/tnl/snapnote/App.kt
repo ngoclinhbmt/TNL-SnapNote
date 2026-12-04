@@ -7,7 +7,7 @@ import com.tnl.snapnote.sync.SyncManager
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        NoteRepository.init(this)
+        NoteRepository.init(filesDir)
         SyncManager.init(this)
         NoteRepository.onChanged = { SyncManager.onLocalChange(this) }
     }
