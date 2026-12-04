@@ -12,7 +12,18 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.tnl.snapnote.sync.SyncManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -242,8 +253,11 @@ private fun SwitchRow(label: String, value: Boolean, sub: String? = null, onChan
 // ======================= Cài đặt =======================
 
 @Composable
-fun SettingsScreen(prefs: Prefs, modifier: Modifier) {
+fun SettingsScreen(prefs: Prefs, account: AccountController, modifier: Modifier) {
     val ctx = LocalContext.current
+    var autoSync by remember { mutableStateOf(prefs.autoSync) }
+    var wifiOnly by remember { mutableStateOf(prefs.wifiOnly) }
+    val sync by SyncManager.status.collectAsState()
     var crop by remember { mutableStateOf(prefs.cropStatusBar) }
     var bubble by remember { mutableStateOf(prefs.showBubble) }
     var delay by remember { mutableStateOf(prefs.captureDelayMs.toFloat()) }
@@ -252,6 +266,59 @@ fun SettingsScreen(prefs: Prefs, modifier: Modifier) {
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Cài đặt", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Group("Tài khoản") {
+                val acc = account.account
+                if (acc == null) {
+                    Text(
+                        "Chưa đăng nhập – dữ liệu chỉ lưu trên máy này. Đăng nhập Gmail để đồng bộ với Google Drive của tài khoản đó (thư mục \"TNL SnapNote\").",
+                        fontSize = 13.sp, color = TnlColors.Muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                    Button(
+                        onClick = { account.signIn() }, enabled = !account.busy,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(if (account.busy) "Đang đăng nhập…" else "Đăng nhập bằng Google", fontWeight = FontWeight.SemiBold) }
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(acc)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(acc.name ?: acc.email, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(acc.email, fontSize = 13.sp, color = TnlColors.Muted)
+                        }
+                    }
+                    val fmt = remember { SimpleDateFormat("HH:mm dd/MM/yyyy", Locale.getDefault()) }
+                    Text(
+                        when {
+                            sync.running -> sync.message ?: "Đang đồng bộ…"
+                            sync.message != null -> sync.message!!
+                            sync.lastAt > 0 -> "Đồng bộ lần cuối: ${fmt.format(Date(sync.lastAt))}"
+                            else -> "Chưa đồng bộ lần nào"
+                        },
+                        fontSize = 13.sp,
+                        color = if (sync.error) TnlColors.Red else TnlColors.Muted,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                    Text("Drive: My Drive / TNL SnapNote", fontSize = 12.sp, color = TnlColors.Muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
+                    Button(
+                        onClick = { account.syncNow() }, enabled = !sync.running && !account.busy,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).height(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(if (sync.running) "Đang đồng bộ…" else "Đồng bộ ngay", fontWeight = FontWeight.SemiBold) }
+                    SwitchRow("Tự đồng bộ", autoSync, "Khi mở app, sau khi chụp/sửa (gom 20 giây)") { autoSync = it; prefs.autoSync = it }
+                    SwitchRow("Chỉ tự đồng bộ khi có Wi-Fi", wifiOnly, "Bấm \"Đồng bộ ngay\" vẫn chạy bằng 4G") { wifiOnly = it; prefs.wifiOnly = it }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = { account.signIn() }, enabled = !account.busy, modifier = Modifier.weight(1f)) { Text("Đổi tài khoản") }
+                        OutlinedButton(onClick = { account.signOut() }, modifier = Modifier.weight(1f)) { Text("Đăng xuất", color = TnlColors.Red) }
+                    }
+                    Text(
+                        "Đăng xuất: dữ liệu vẫn giữ trên máy, chỉ ngừng đồng bộ.",
+                        fontSize = 12.sp, color = TnlColors.Muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
         item {
             Group("Chụp màn hình") {
                 SwitchRow("Tự cắt thanh trạng thái", crop, "Bỏ giờ, pin, biểu tượng thông báo ở ảnh dọc") { crop = it; prefs.cropStatusBar = it }
@@ -306,6 +373,25 @@ fun SettingsScreen(prefs: Prefs, modifier: Modifier) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun Avatar(acc: GAccount) {
+    val bmp by produceState<android.graphics.Bitmap?>(null, acc.photo) {
+        value = acc.photo?.let { url ->
+            withContext(Dispatchers.IO) {
+                runCatching { java.net.URL(url).openStream().use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
+            }
+        }
+    }
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(TnlColors.Brand),
+        contentAlignment = Alignment.Center,
+    ) {
+        val b = bmp
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text((acc.name ?: acc.email).take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
     }
 }
 

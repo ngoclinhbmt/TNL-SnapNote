@@ -41,4 +41,33 @@ class Prefs(ctx: Context) {
     var lastCardId: String?
         get() = sp.getString("lastCardId", null)
         set(v) = sp.edit().putString("lastCardId", v).apply()
+
+    // ---- Tài khoản Google ----
+    var accountEmail: String?
+        get() = sp.getString("accountEmail", null)
+        set(v) = sp.edit().putString("accountEmail", v).apply()
+
+    var accountName: String?
+        get() = sp.getString("accountName", null)
+        set(v) = sp.edit().putString("accountName", v).apply()
+
+    var accountPhoto: String?
+        get() = sp.getString("accountPhoto", null)
+        set(v) = sp.edit().putString("accountPhoto", v).apply()
+
+    var autoSync: Boolean
+        get() = sp.getBoolean("autoSync", true)
+        set(v) = sp.edit().putBoolean("autoSync", v).apply()
+
+    var wifiOnly: Boolean
+        get() = sp.getBoolean("wifiOnly", false)
+        set(v) = sp.edit().putBoolean("wifiOnly", v).apply()
+
+    var lastSyncAt: Long
+        get() = sp.getLong("lastSyncAt", 0L)
+        set(v) = sp.edit().putLong("lastSyncAt", v).apply()
+
+    fun clearAccount() {
+        sp.edit().remove("accountEmail").remove("accountName").remove("accountPhoto").remove("lastSyncAt").apply()
+    }
 }

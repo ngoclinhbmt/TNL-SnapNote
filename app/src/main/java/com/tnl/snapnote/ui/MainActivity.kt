@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -36,6 +37,7 @@ import androidx.core.content.ContextCompat
 import com.tnl.snapnote.capture.CaptureService
 import com.tnl.snapnote.data.NoteRepository
 import com.tnl.snapnote.data.Prefs
+import com.tnl.snapnote.sync.SyncManager
 
 class MainActivity : ComponentActivity() {
 
@@ -43,7 +45,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_CARD = "openCard"
     }
 
-    private lateinit var prefs: Prefs
+    private val prefs: Prefs by lazy { Prefs(this) }
+    private val accountCtl by lazy { AccountController(this, prefs) }
     private var pendingCardId: String? = null
     private var openCard by mutableStateOf<String?>(null)
     private var tab by mutableStateOf(0)
@@ -68,7 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NoteRepository.init(this)
-        prefs = Prefs(this)
+        accountCtl.account // khởi tạo sớm để đăng ký ActivityResult trước onStart
         handleIntent(intent)
         setContent {
             TnlTheme {
@@ -103,15 +106,36 @@ class MainActivity : ComponentActivity() {
                             onExport = { openCard = null; tab = 1; ExportState.preselect = setOf(oc) },
                         )
                         tab == 1 -> ExportScreen(nb = nb, modifier = m)
-                        tab == 2 -> SettingsScreen(prefs = prefs, modifier = m)
+                        tab == 2 -> SettingsScreen(prefs = prefs, account = accountCtl, modifier = m)
                         else -> HomeScreen(
                             nb = nb, session = session, modifier = m,
                             lastCardId = prefs.lastCardId,
+                            accountEmail = accountCtl.account?.email,
                             onOpenCard = { openCard = it },
                             onStart = { startSession(it) },
                             onStop = { CaptureService.stop(this) },
                         )
                     }
+                }
+                accountCtl.conflict?.let { c ->
+                    AlertDialog(
+                        onDismissRequest = { accountCtl.cancelConflict() },
+                        title = { Text("Dữ liệu trên máy") },
+                        text = {
+                            Text(
+                                (if (c.currentOwner == null) "Trên máy đang có dữ liệu chưa đồng bộ với tài khoản nào."
+                                else "Dữ liệu trên máy đang thuộc tài khoản ${c.currentOwner}.") +
+                                    "\n\nĐăng nhập ${c.account.email}:\n• Gộp: đưa dữ liệu trên máy vào tài khoản này và đồng bộ lên Drive của nó.\n• Để riêng: cất dữ liệu hiện tại trên máy (đăng nhập lại tài khoản cũ sẽ thấy lại), tải dữ liệu của ${c.account.email} về."
+                            )
+                        },
+                        confirmButton = { TextButton(onClick = { accountCtl.resolveConflict(separate = false) }) { Text("Gộp") } },
+                        dismissButton = {
+                            Row {
+                                TextButton(onClick = { accountCtl.cancelConflict() }) { Text("Huỷ") }
+                                TextButton(onClick = { accountCtl.resolveConflict(separate = true) }) { Text("Để riêng") }
+                            }
+                        },
+                    )
                 }
                 if (askOverlay) {
                     AlertDialog(
@@ -129,6 +153,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SyncManager.onAppEvent(this)
     }
 
     override fun onNewIntent(intent: Intent) {

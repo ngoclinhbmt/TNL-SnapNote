@@ -7,6 +7,11 @@ Sổ tay ghi chú bằng ảnh chụp màn hình (Android, b1).
 - Sửa ảnh: oval, khung, mũi tên, chữ, bút; mô tả dưới mỗi ảnh; Next để chụp tiếp.
 - Xuất PDF A4: ảnh dọc trái/mô tả phải, ảnh ngang trên/mô tả dưới, 2 ảnh/trang; bìa + mục lục.
 
+Đồng bộ (b2): Cài đặt → Tài khoản → Đăng nhập bằng Google. Dữ liệu ở
+My Drive/TNL SnapNote (notebook.json + images/), quyền drive.file.
+Cần Google Cloud project "tnl-snapnote" với OAuth client Android
+(com.tnl.snapnote + SHA-1 của keystore) và client Web (WEB_CLIENT_ID trong app/build.gradle.kts).
+
 Build: GitHub Actions → artifact `TNL-SnapNote-b<số build>-<commit>.apk`.
 Số build nằm trong `version.properties`.
 

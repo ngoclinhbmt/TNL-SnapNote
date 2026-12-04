@@ -9,6 +9,7 @@ data class Topic(
     val name: String,
     val color: Int,
     val createdAt: Long,
+    val updatedAt: Long = createdAt,
 )
 
 /** Thẻ con (tiêu đề) – tối đa 100 trang A4. */
@@ -17,6 +18,7 @@ data class NoteCard(
     val topicId: String,
     val title: String,
     val createdAt: Long,
+    val updatedAt: Long = createdAt,
 )
 
 enum class AnnType { OVAL, RECT, ARROW, TEXT, PEN }
@@ -45,6 +47,7 @@ data class Entry(
     val createdAt: Long,
     val order: Double,
     val annotations: List<Annotation> = emptyList(),
+    val updatedAt: Long = createdAt,
 ) {
     val isPortrait: Boolean get() = height >= width
 }
@@ -53,7 +56,11 @@ data class Notebook(
     val topics: List<Topic> = emptyList(),
     val cards: List<NoteCard> = emptyList(),
     val entries: List<Entry> = emptyList(),
+    /** Bia mộ: id đã xoá → thời điểm xoá. Dùng để đồng bộ việc xoá giữa các máy. */
+    val deleted: Map<String, Long> = emptyMap(),
 ) {
+    val isEmpty: Boolean get() = topics.isEmpty() && cards.isEmpty() && entries.isEmpty()
+
     fun cardsOf(topicId: String) = cards.filter { it.topicId == topicId }.sortedBy { it.createdAt }
     fun entriesOf(cardId: String) = entries.filter { it.cardId == cardId }.sortedBy { it.order }
     fun card(id: String) = cards.firstOrNull { it.id == id }
@@ -68,12 +75,12 @@ object NotebookJson {
         root.put("version", 1)
         root.put("topics", JSONArray().apply {
             nb.topics.forEach { t ->
-                put(JSONObject().put("id", t.id).put("name", t.name).put("color", t.color).put("createdAt", t.createdAt))
+                put(JSONObject().put("id", t.id).put("name", t.name).put("color", t.color).put("createdAt", t.createdAt).put("updatedAt", t.updatedAt))
             }
         })
         root.put("cards", JSONArray().apply {
             nb.cards.forEach { c ->
-                put(JSONObject().put("id", c.id).put("topicId", c.topicId).put("title", c.title).put("createdAt", c.createdAt))
+                put(JSONObject().put("id", c.id).put("topicId", c.topicId).put("title", c.title).put("createdAt", c.createdAt).put("updatedAt", c.updatedAt))
             }
         })
         root.put("entries", JSONArray().apply {
@@ -83,9 +90,11 @@ object NotebookJson {
                     .put("width", e.width).put("height", e.height)
                     .put("description", e.description).put("createdAt", e.createdAt)
                     .put("order", e.order)
+                    .put("updatedAt", e.updatedAt)
                     .put("annotations", annsToJson(e.annotations)))
             }
         })
+        root.put("deleted", JSONObject().apply { nb.deleted.forEach { (k, v) -> put(k, v) } })
         return root.toString()
     }
 
@@ -126,11 +135,13 @@ object NotebookJson {
         return Notebook(
             topics = (0 until topics.length()).map { i ->
                 val o = topics.getJSONObject(i)
-                Topic(o.getString("id"), o.getString("name"), o.optInt("color", 0xFF0F5C63.toInt()), o.optLong("createdAt"))
+                val ca = o.optLong("createdAt")
+                Topic(o.getString("id"), o.getString("name"), o.optInt("color", 0xFF0F5C63.toInt()), ca, o.optLong("updatedAt", ca))
             },
             cards = (0 until cards.length()).map { i ->
                 val o = cards.getJSONObject(i)
-                NoteCard(o.getString("id"), o.getString("topicId"), o.getString("title"), o.optLong("createdAt"))
+                val ca = o.optLong("createdAt")
+                NoteCard(o.getString("id"), o.getString("topicId"), o.getString("title"), ca, o.optLong("updatedAt", ca))
             },
             entries = (0 until entries.length()).map { i ->
                 val o = entries.getJSONObject(i)
@@ -144,8 +155,12 @@ object NotebookJson {
                     createdAt = o.optLong("createdAt"),
                     order = o.optDouble("order", 0.0),
                     annotations = annsFromJson(o.optJSONArray("annotations")),
+                    updatedAt = o.optLong("updatedAt", o.optLong("createdAt")),
                 )
             },
+            deleted = root.optJSONObject("deleted")?.let { d ->
+                d.keys().asSequence().associateWith { d.optLong(it) }
+            } ?: emptyMap(),
         )
     }
 }

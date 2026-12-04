@@ -159,6 +159,7 @@ class CaptureService : Service() {
     private fun countEntries() = NoteRepository.state.value.entriesOf(cardId).size
 
     private fun stopSession() {
+        if (projection != null) com.tnl.snapnote.sync.SyncManager.onAppEvent(this)
         hideBubble()
         releaseProjection()
         instance = null

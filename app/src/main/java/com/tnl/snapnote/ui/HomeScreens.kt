@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +83,7 @@ fun HomeScreen(
     nb: Notebook,
     session: CaptureService.Session?,
     lastCardId: String?,
+    accountEmail: String?,
     modifier: Modifier,
     onOpenCard: (String) -> Unit,
     onStart: (String) -> Unit,
@@ -92,6 +94,8 @@ fun HomeScreen(
     var nameDialog by remember { mutableStateOf<NameDialog?>(null) }
     var confirmDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var pickCard by remember { mutableStateOf(false) }
+    val sync by com.tnl.snapnote.sync.SyncManager.status.collectAsState()
+    val fmt = remember { SimpleDateFormat("HH:mm dd/MM", Locale.getDefault()) }
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -103,8 +107,15 @@ fun HomeScreen(
                 Column {
                     Text("TNL SnapNote", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (session != null) "Đang có phiên chụp · ${session.count} ảnh" else "Lưu trên máy · đồng bộ Google Drive ở bản b3",
-                        fontSize = 12.sp, color = if (session != null) TnlColors.Red else TnlColors.Muted,
+                        when {
+                            session != null -> "Đang có phiên chụp · ${session.count} ảnh"
+                            accountEmail == null -> "Chỉ lưu trên máy · đăng nhập Google trong Cài đặt để đồng bộ"
+                            sync.running -> "Đang đồng bộ Google Drive…"
+                            sync.error -> "$accountEmail · ${sync.message ?: "lỗi đồng bộ"}"
+                            sync.lastAt > 0 -> "Đã đồng bộ Drive · $accountEmail · ${fmt.format(Date(sync.lastAt))}"
+                            else -> "$accountEmail · chưa đồng bộ"
+                        },
+                        fontSize = 12.sp, color = if (session != null || sync.error) TnlColors.Red else TnlColors.Muted,
                     )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(

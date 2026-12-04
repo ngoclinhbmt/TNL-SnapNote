@@ -24,6 +24,8 @@ android {
         targetSdk = 34
         versionCode = buildNo
         versionName = "b$buildNo-$commit"
+        // OAuth Client ID loại Web (không phải bí mật) – dùng cho Đăng nhập bằng Google.
+        buildConfigField("String", "WEB_CLIENT_ID", "\"886336885121-b8vkneo6b0a6l3fi9si1dvr87o92dqfg.apps.googleusercontent.com\"")
     }
 
     signingConfigs {
@@ -69,4 +71,11 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    // Đăng nhập Google + quyền Drive
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 }
