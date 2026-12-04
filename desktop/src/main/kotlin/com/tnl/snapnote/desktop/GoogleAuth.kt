@@ -49,6 +49,7 @@ object GoogleAuth {
 
     /** Mở trình duyệt để đăng nhập. Trả về (refreshToken, user). */
     suspend fun signIn(): Pair<String, UserInfo> = withContext(Dispatchers.IO) {
+        if (clientSecret.isBlank()) throw Exception("bản build này thiếu client secret (Secret DESKTOP_CLIENT_SECRET trên GitHub)")
         val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         cancelServer = server
         try {

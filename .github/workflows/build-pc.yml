@@ -33,10 +33,10 @@ jobs:
           CSEC: ${{ secrets.DESKTOP_CLIENT_SECRET }}
         run: |
           if [ -z "$CSEC" ]; then
-            echo "::error::Thiếu Secret DESKTOP_CLIENT_SECRET (Settings > Secrets and variables > Actions)"
-            exit 1
+            echo "::warning::Thiếu Secret DESKTOP_CLIENT_SECRET – bản build này chưa đăng nhập Google được"
+          else
+            printf "\nclient_secret=%s\n" "$CSEC" >> desktop/src/main/resources/oauth.properties
           fi
-          printf "\nclient_secret=%s\n" "$CSEC" >> desktop/src/main/resources/oauth.properties
 
       - name: Build MSI + app folder
         run: gradle :desktop:packageMsi :desktop:createDistributable --stacktrace --no-daemon
