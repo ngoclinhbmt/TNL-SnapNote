@@ -74,6 +74,22 @@ object Render {
                 while (i + 1 < p.size) { path.lineTo(x(p[i]), y(p[i + 1])); i += 2 }
                 g.draw(path)
             }
+            AnnType.NUMBER -> {
+                if (p.size < 2) return
+                val r = max(6f, a.textSize * base)
+                val cx = x(p[0]); val cy = y(p[1])
+                g.color = Color(a.color, true)
+                g.fill(Ellipse2D.Float(cx - r, cy - r, r * 2, r * 2))
+                g.color = Color.WHITE
+                g.stroke = BasicStroke(r * 0.12f)
+                g.draw(Ellipse2D.Float(cx - r + r * 0.06f, cy - r + r * 0.06f, r * 2 - r * 0.12f, r * 2 - r * 0.12f))
+                val c = Color(a.color, true)
+                val light = c.red * 0.299 + c.green * 0.587 + c.blue * 0.114 > 186
+                g.color = if (light) Color.BLACK else Color.WHITE
+                g.font = Font("Arial", Font.BOLD, 12).deriveFont(r * (if (a.text.length > 1) 1.0f else 1.25f))
+                val fm = g.fontMetrics
+                g.drawString(a.text, cx - fm.stringWidth(a.text) / 2f, cy + (fm.ascent - fm.descent) / 2f)
+            }
             AnnType.TEXT -> {
                 if (p.size < 2 || a.text.isBlank()) return
                 val size = max(8f, a.textSize * base)

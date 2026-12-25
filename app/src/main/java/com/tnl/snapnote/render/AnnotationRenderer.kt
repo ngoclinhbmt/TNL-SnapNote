@@ -67,6 +67,23 @@ object AnnotationRenderer {
                 }
                 canvas.drawPath(path, stroke)
             }
+            AnnType.NUMBER -> {
+                if (p.size < 2) return
+                val r = max(6f, a.textSize * base)
+                val cx = x(p[0]); val cy = y(p[1])
+                val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = a.color }
+                canvas.drawCircle(cx, cy, r, fill)
+                val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = r * 0.12f }
+                canvas.drawCircle(cx, cy, r - ring.strokeWidth / 2f, ring)
+                val light = Color.red(a.color) * 0.299 + Color.green(a.color) * 0.587 + Color.blue(a.color) * 0.114 > 186
+                val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (light) Color.BLACK else Color.WHITE
+                    textSize = r * (if (a.text.length > 1) 1.0f else 1.25f)
+                    isFakeBoldText = true
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText(a.text, cx, cy - (tp.ascent() + tp.descent()) / 2f, tp)
+            }
             AnnType.TEXT -> {
                 if (p.size < 2 || a.text.isBlank()) return
                 val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -88,6 +105,36 @@ object AnnotationRenderer {
                 canvas.drawRoundRect(box, pad, pad, border)
                 var baseline = top + pad - tp.ascent()
                 for (l in lines) { canvas.drawText(l, left + pad, baseline, tp); baseline += lineH }
+            }
+        }
+    }
+
+    /** Khung bao của một nét (toạ độ màn hình), dùng để chọn và vẽ viền chọn. */
+    fun bounds(a: Annotation, dst: RectF): RectF {
+        val base = min(dst.width(), dst.height())
+        fun x(v: Float) = dst.left + v * dst.width()
+        fun y(v: Float) = dst.top + v * dst.height()
+        val p = a.pts
+        if (p.size < 2) return RectF()
+        return when (a.type) {
+            AnnType.NUMBER -> {
+                val r = max(6f, a.textSize * base)
+                RectF(x(p[0]) - r, y(p[1]) - r, x(p[0]) + r, y(p[1]) + r)
+            }
+            AnnType.TEXT -> {
+                val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = max(8f, a.textSize * base); isFakeBoldText = true }
+                val lines = a.text.split('\n')
+                val w = lines.maxOf { tp.measureText(it) }
+                val pad = tp.textSize * 0.3f
+                RectF(x(p[0]), y(p[1]), x(p[0]) + w + pad * 2, y(p[1]) + tp.fontSpacing * lines.size + pad * 2)
+            }
+            else -> {
+                var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
+                var i = 0
+                while (i + 1 < p.size) {
+                    l = min(l, x(p[i])); r = max(r, x(p[i])); t = min(t, y(p[i + 1])); b = max(b, y(p[i + 1])); i += 2
+                }
+                RectF(l, t, r, b)
             }
         }
     }

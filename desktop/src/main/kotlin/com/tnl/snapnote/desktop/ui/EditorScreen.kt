@@ -251,7 +251,7 @@ fun EditorScreen(req: EditorRequest) {
                             }
                             drawPath(path, c, style = st)
                         }
-                        AnnType.TEXT -> Unit
+                        AnnType.TEXT, AnnType.NUMBER -> Unit
                     }
                 }
             }

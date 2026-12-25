@@ -21,7 +21,8 @@ data class NoteCard(
     val updatedAt: Long = createdAt,
 )
 
-enum class AnnType { OVAL, RECT, ARROW, TEXT, PEN }
+/** NUMBER: vòng tròn đánh số – pts = tâm (x, y), text = số, textSize = bán kính (tỉ lệ cạnh ngắn). */
+enum class AnnType { OVAL, RECT, ARROW, TEXT, PEN, NUMBER }
 
 /**
  * Một nét đánh dấu. Toạ độ chuẩn hoá 0..1 theo kích thước ảnh, để vẽ lại được ở mọi cỡ
