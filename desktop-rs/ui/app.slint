@@ -1,0 +1,809 @@
+import { Button, LineEdit, TextEdit, ScrollView, CheckBox, Switch, ComboBox, Slider, ListView } from "std-widgets.slint";
+
+export global C {
+    out property <color> brand: #0F5C63;
+    out property <color> brand-soft: #E6EFEF;
+    out property <color> red: #D92D20;
+    out property <color> red-soft: #FDECEA;
+    out property <color> bg: #F6F5F2;
+    out property <color> ink: #1C2430;
+    out property <color> muted: #4A5565;
+    out property <color> line: #E3E0D9;
+    out property <color> sep: #EEECE7;
+    out property <color> warn: #A13F06;
+    out property <color> desk: #E7E5E0;
+}
+
+export struct TreeRow {
+    kind: int,        // 0 thẻ chính, 1 thẻ con, 2 nút "+ Thẻ con"
+    id: string,
+    title: string,
+    sub: string,
+    tint: color,
+    selected: bool,
+    warn: bool,
+    open: bool,
+    progress: float,
+}
+
+export struct SlotItem {
+    id: string,
+    label: string,
+    desc: string,
+    thumb: image,
+    portrait: bool,
+    selected: bool,
+    ratio: float,
+}
+
+export struct PageRow {
+    title: string,
+    number: string,
+    a: SlotItem,
+    b: SlotItem,
+    has-b: bool,
+    full: bool,
+}
+
+export struct ExportRow {
+    kind: int,        // 0 thẻ chính, 1 thẻ con
+    id: string,
+    title: string,
+    info: string,
+    checked: bool,
+}
+
+component TextBtn inherits Rectangle {
+    in property <string> text;
+    in property <color> fg: C.ink;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-height: 28px;
+    border-radius: 6px;
+    background: ta.has-hover && root.enabled ? C.sep : transparent;
+    HorizontalLayout {
+        padding-left: 8px; padding-right: 8px;
+        Text { text: root.text; color: root.enabled ? root.fg : #9AA3AE; vertical-alignment: center; font-size: 13px; }
+    }
+    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+component Slot inherits Rectangle {
+    in property <SlotItem> item;
+    callback clicked(string);
+    border-width: item.selected ? 2px : 0px;
+    border-color: C.red;
+    border-radius: 4px;
+    if item.portrait : HorizontalLayout {
+        padding: 4px; spacing: 12px;
+        Rectangle {
+            width: min(self.height * root.item.ratio, parent.width * 0.45);
+            background: C.sep;
+            Image { source: root.item.thumb; width: parent.width; height: parent.height; image-fit: contain; }
+        }
+        VerticalLayout {
+            alignment: start; spacing: 2px;
+            Text { text: root.item.label; color: C.red; font-weight: 700; font-size: 12px; }
+            Text { text: root.item.desc; wrap: word-wrap; font-size: 10px; color: C.ink; overflow: elide; }
+        }
+    }
+    if !item.portrait : VerticalLayout {
+        padding: 4px; spacing: 4px;
+        Rectangle {
+            vertical-stretch: 1;
+            Image { source: root.item.thumb; width: parent.width; height: parent.height; image-fit: contain; }
+        }
+        Text { text: root.item.label; color: C.red; font-weight: 700; font-size: 12px; }
+        Text { text: root.item.desc; wrap: word-wrap; font-size: 10px; color: C.ink; max-height: 42px; overflow: elide; }
+    }
+    TouchArea { clicked => { root.clicked(root.item.id); } }
+}
+
+export component MainWindow inherits Window {
+    title: "TNL SnapNote";
+    icon: root.win-icon;
+    preferred-width: 1360px;
+    preferred-height: 860px;
+    min-width: 960px;
+    min-height: 600px;
+    background: C.bg;
+    default-font-family: "Segoe UI";
+
+    in property <image> win-icon;
+    in property <[TreeRow]> tree;
+    in property <[PageRow]> pages;
+    in property <string> card-info;
+    in property <bool> has-card;
+    in property <bool> has-sel;
+    in property <image> sel-image;
+    in-out property <string> sel-desc;
+    in property <string> sel-title;
+    in property <string> sel-info;
+    in property <bool> can-up;
+    in property <bool> can-down;
+    in property <[string]> move-targets;
+    in property <string> sync-text;
+    in property <bool> sync-error;
+    in property <bool> signed-in;
+    in property <string> target-text;
+    in property <string> banner;
+    in property <bool> banner-error;
+    in property <string> hk-region;
+    in property <string> hk-full;
+    in property <string> empty-hint;
+
+    in-out property <bool> prompt-open;
+    in-out property <string> prompt-title;
+    in-out property <string> prompt-value;
+    in-out property <bool> confirm-open;
+    in-out property <string> confirm-text;
+
+    callback capture-region();
+    callback capture-full();
+    callback paste();
+    callback sync-now();
+    callback open-export();
+    callback open-settings();
+    callback tree-click(int);
+    callback tree-action(int, string);
+    callback add-topic();
+    callback slot-click(string);
+    callback edit-selected();
+    callback save-desc(string);
+    callback move-up();
+    callback move-down();
+    callback move-to(int);
+    callback delete-selected();
+    callback prompt-ok(string);
+    callback prompt-cancel();
+    callback confirm-ok();
+    callback confirm-cancel();
+
+    VerticalLayout {
+        // ---------- Thanh trên ----------
+        Rectangle {
+            height: 60px;
+            background: white;
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 12px; spacing: 10px;
+                alignment: stretch;
+                Image { source: root.win-icon; width: 28px; height: 28px; y: (parent.height - self.height) / 2; }
+                Text { text: "TNL SnapNote"; font-size: 17px; font-weight: 700; vertical-alignment: center; min-width: 130px; }
+                Button { text: "Chụp vùng  " + root.hk-region; primary: true; clicked => { root.capture-region(); } }
+                Button { text: "Toàn màn hình  " + root.hk-full; clicked => { root.capture-full(); } }
+                Button { text: "Dán ảnh"; clicked => { root.paste(); } }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: "Ghi vào: " + root.target-text; font-size: 12px; horizontal-alignment: right; overflow: elide; max-width: 380px; }
+                    Text { text: root.sync-text; font-size: 12px; color: root.sync-error ? C.red : C.muted; horizontal-alignment: right; overflow: elide; max-width: 380px; }
+                }
+                Button { text: "Đồng bộ"; enabled: root.signed-in; clicked => { root.sync-now(); } }
+                Button { text: "Xuất PDF…"; clicked => { root.open-export(); } }
+                Button { text: "Cài đặt"; clicked => { root.open-settings(); } }
+            }
+        }
+        Rectangle { height: 1px; background: C.line; }
+        if root.banner != "" : Rectangle {
+            background: root.banner-error ? C.red-soft : C.brand-soft;
+            HorizontalLayout {
+                padding: 8px; padding-left: 20px;
+                Text { text: root.banner; color: root.banner-error ? #A8231A : #0A4247; font-size: 13px; wrap: word-wrap; }
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            // ---------- Cột trái: cây thẻ ----------
+            Rectangle {
+                width: 290px;
+                background: white;
+                VerticalLayout {
+                    padding-top: 12px;
+                    HorizontalLayout { padding-left: 16px; Text { text: "THẺ CHÍNH / THẺ CON"; font-size: 11px; font-weight: 600; color: C.muted; } }
+                    ListView {
+                        vertical-stretch: 1;
+                        for row[i] in root.tree : Rectangle {
+                            height: row.kind == 1 ? 46px : 36px;
+                            background: row.selected ? C.brand-soft : (rta.has-hover ? #FAFAF8 : transparent);
+                            rta := TouchArea { clicked => { root.tree-click(i); } }
+                            if row.kind == 0 : HorizontalLayout {
+                                padding-left: 14px; padding-right: 6px; spacing: 8px;
+                                Rectangle { width: 10px; height: 10px; border-radius: 3px; background: row.tint; y: (parent.height - 10px) / 2; }
+                                Text { text: row.title; font-weight: 600; font-size: 14px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                Text { text: row.open ? "▾" : "▸"; color: C.muted; vertical-alignment: center; }
+                                TextBtn { text: "⋮"; clicked => { tmenu.show(); } }
+                                tmenu := PopupWindow {
+                                    x: parent.width - 170px; y: 30px; width: 160px;
+                                    Rectangle {
+                                        background: white; border-color: C.line; border-width: 1px; border-radius: 6px; drop-shadow-blur: 8px; drop-shadow-color: #0003;
+                                        VerticalLayout {
+                                            padding: 4px;
+                                            TextBtn { text: "Thêm thẻ con"; clicked => { root.tree-action(i, "add-card"); } }
+                                            TextBtn { text: "Đổi tên"; clicked => { root.tree-action(i, "rename"); } }
+                                            TextBtn { text: "Xoá"; fg: C.red; clicked => { root.tree-action(i, "delete"); } }
+                                        }
+                                    }
+                                }
+                            }
+                            if row.kind == 1 : HorizontalLayout {
+                                padding-left: 34px; padding-right: 6px; spacing: 8px;
+                                VerticalLayout {
+                                    alignment: center; spacing: 4px; horizontal-stretch: 1;
+                                    Text { text: row.title; font-size: 14px; font-weight: row.selected ? 600 : 400; overflow: elide; }
+                                    Rectangle {
+                                        height: 3px; background: C.sep; border-radius: 1.5px;
+                                        Rectangle { x: 0; width: parent.width * row.progress; height: 3px; border-radius: 1.5px; background: row.warn ? #B54708 : C.brand; }
+                                    }
+                                }
+                                Text { text: row.sub; font-size: 11px; color: row.warn ? C.warn : C.muted; vertical-alignment: center; }
+                                TextBtn { text: "⋮"; clicked => { cmenu.show(); } }
+                                cmenu := PopupWindow {
+                                    x: parent.width - 170px; y: 36px; width: 160px;
+                                    Rectangle {
+                                        background: white; border-color: C.line; border-width: 1px; border-radius: 6px; drop-shadow-blur: 8px; drop-shadow-color: #0003;
+                                        VerticalLayout {
+                                            padding: 4px;
+                                            TextBtn { text: "Đổi tên"; clicked => { root.tree-action(i, "rename"); } }
+                                            TextBtn { text: "Xuất PDF thẻ này"; clicked => { root.tree-action(i, "export"); } }
+                                            TextBtn { text: "Xoá"; fg: C.red; clicked => { root.tree-action(i, "delete"); } }
+                                        }
+                                    }
+                                }
+                            }
+                            if row.kind == 2 : HorizontalLayout {
+                                padding-left: 30px;
+                                Text { text: "+ Thẻ con"; color: C.brand; font-size: 13px; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding: 12px;
+                        Button { text: "+ Thẻ chính mới"; clicked => { root.add-topic(); } }
+                    }
+                }
+            }
+            Rectangle { width: 1px; background: C.line; }
+
+            // ---------- Giữa: trang A4 ----------
+            Rectangle {
+                horizontal-stretch: 1;
+                background: C.desk;
+                if !root.has-card : Text {
+                    text: root.empty-hint; color: C.muted; font-size: 14px; wrap: word-wrap;
+                    horizontal-alignment: center; vertical-alignment: center;
+                    width: parent.width - 48px; x: 24px;
+                }
+                if root.has-card : VerticalLayout {
+                    Text { text: root.card-info; font-size: 13px; color: C.ink; horizontal-alignment: center; height: 36px; vertical-alignment: center; }
+                    ListView {
+                        vertical-stretch: 1;
+                        for p in root.pages : HorizontalLayout {
+                            alignment: center;
+                            padding-bottom: 18px;
+                            Rectangle {
+                                width: 540px; height: 764px;
+                                background: white;
+                                drop-shadow-blur: 6px; drop-shadow-color: #0002;
+                                VerticalLayout {
+                                    padding-left: 28px; padding-right: 28px; padding-top: 22px; padding-bottom: 22px; spacing: 8px;
+                                    HorizontalLayout {
+                                        Text { text: p.title; font-weight: 700; font-size: 14px; horizontal-stretch: 1; overflow: elide; }
+                                        Text { text: p.number; font-size: 10px; color: C.muted; vertical-alignment: bottom; }
+                                    }
+                                    Rectangle { height: 2px; background: C.brand; }
+                                    Slot { item: p.a; vertical-stretch: p.full ? 2 : 1; clicked(id) => { root.slot-click(id); } }
+                                    if p.has-b : Rectangle { height: 1px; background: C.sep; }
+                                    if p.has-b : Slot { item: p.b; vertical-stretch: 1; clicked(id) => { root.slot-click(id); } }
+                                    if !p.has-b && !p.full : Rectangle { vertical-stretch: 1; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { width: 1px; background: C.line; }
+
+            // ---------- Phải: ảnh đang chọn ----------
+            Rectangle {
+                width: 370px;
+                background: white;
+                if !root.has-sel : Text {
+                    text: "Bấm vào một ảnh trong trang A4 để xem và sửa mô tả.";
+                    color: C.muted; font-size: 13px; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center;
+                    width: parent.width - 40px; x: 20px;
+                }
+                if root.has-sel : VerticalLayout {
+                    padding: 16px; spacing: 10px;
+                    Text { text: root.sel-title; font-weight: 600; font-size: 15px; }
+                    Rectangle {
+                        height: 280px; background: C.ink; border-radius: 8px;
+                        Image { source: root.sel-image; width: parent.width - 12px; height: parent.height - 12px; x: 6px; y: 6px; image-fit: contain; }
+                    }
+                    Button { text: "Sửa đánh dấu (oval, khung, mũi tên, chữ, số)"; clicked => { root.edit-selected(); } }
+                    Text { text: "Mô tả"; font-size: 12px; font-weight: 600; color: C.muted; }
+                    TextEdit { text <=> root.sel-desc; wrap: word-wrap; vertical-stretch: 1; min-height: 120px; }
+                    Button { text: "Lưu mô tả"; primary: true; clicked => { root.save-desc(root.sel-desc); } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: "Đưa lên"; enabled: root.can-up; clicked => { root.move-up(); } }
+                        Button { text: "Đưa xuống"; enabled: root.can-down; clicked => { root.move-down(); } }
+                    }
+                    ComboBox {
+                        model: root.move-targets;
+                        current-index: 0;
+                        selected(v) => { if (self.current-index > 0) { root.move-to(self.current-index - 1); self.current-index = 0; } }
+                    }
+                    Button { text: "Xoá ảnh"; clicked => { root.delete-selected(); } }
+                    Text { text: root.sel-info; font-size: 11px; color: C.muted; }
+                }
+            }
+        }
+    }
+
+    // ---------- Hộp nhập tên ----------
+    if root.prompt-open : Rectangle {
+        background: #0006;
+        TouchArea { }
+        Rectangle {
+            width: 420px; height: 170px; background: white; border-radius: 10px;
+            VerticalLayout {
+                padding: 18px; spacing: 12px;
+                Text { text: root.prompt-title; font-weight: 600; font-size: 15px; }
+                pl := LineEdit { text <=> root.prompt-value; accepted => { root.prompt-ok(root.prompt-value); } }
+                HorizontalLayout {
+                    alignment: end; spacing: 8px;
+                    Button { text: "Huỷ"; clicked => { root.prompt-cancel(); } }
+                    Button { text: "Lưu"; primary: true; enabled: root.prompt-value != ""; clicked => { root.prompt-ok(root.prompt-value); } }
+                }
+            }
+        }
+        init => { pl.focus(); }
+    }
+
+    // ---------- Hộp xác nhận ----------
+    if root.confirm-open : Rectangle {
+        background: #0006;
+        TouchArea { }
+        Rectangle {
+            width: 440px; height: 170px; background: white; border-radius: 10px;
+            VerticalLayout {
+                padding: 18px; spacing: 12px;
+                Text { text: "Xác nhận"; font-weight: 600; font-size: 15px; }
+                Text { text: root.confirm-text; wrap: word-wrap; vertical-stretch: 1; }
+                HorizontalLayout {
+                    alignment: end; spacing: 8px;
+                    Button { text: "Huỷ"; clicked => { root.confirm-cancel(); } }
+                    Button { text: "Xoá"; primary: true; clicked => { root.confirm-ok(); } }
+                }
+            }
+        }
+    }
+}
+
+component ToolBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    width: 40px; height: 36px; border-radius: 8px;
+    background: active ? C.red-soft : (ta.has-hover ? C.sep : transparent);
+    Text { text: root.text; color: root.active ? C.red : C.ink; font-size: 16px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component EditorWindow inherits Window {
+    title: "TNL SnapNote – sửa ảnh";
+    icon: root.win-icon;
+    preferred-width: 1280px;
+    preferred-height: 860px;
+    background: C.bg;
+    default-font-family: "Segoe UI";
+
+    in property <image> win-icon;
+    in property <image> canvas;
+    in property <string> head;
+    in property <string> sub;
+    in property <int> tool;
+    in property <int> color-idx;
+    in property <int> stroke-idx;
+    in property <bool> can-undo;
+    in property <bool> has-selection;
+    in property <string> next-number;
+    in property <bool> from-capture;
+    in property <bool> is-new;
+    in-out property <string> desc;
+    in property <string> error;
+    in-out property <bool> text-open;
+    in-out property <string> text-value;
+    in-out property <bool> discard-open;
+    out property <length> canvas-w: area.width;
+    out property <length> canvas-h: area.height;
+
+    callback ptr-down(length, length);
+    callback ptr-move(length, length);
+    callback ptr-up(length, length);
+    callback ptr-double(length, length);
+    callback pick-tool(int);
+    callback pick-color(int);
+    callback cycle-stroke();
+    callback undo();
+    callback delete-sel();
+    callback save(bool);
+    callback discard();
+    callback text-ok(string);
+    callback text-cancel();
+
+    property <[color]> palette: [#D92D20, #FFC21A, #1E6FE8, #17A34A, #111111, #FFFFFF];
+
+    VerticalLayout {
+        Rectangle {
+            height: 56px; background: white;
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 12px; spacing: 6px;
+                VerticalLayout {
+                    alignment: center; horizontal-stretch: 1;
+                    Text { text: root.head; font-weight: 600; font-size: 15px; overflow: elide; }
+                    Text { text: root.sub; font-size: 12px; color: C.muted; overflow: elide; }
+                }
+                ToolBtn { text: "✋"; active: root.tool == 0; y: 10px; clicked => { root.pick-tool(0); } }
+                ToolBtn { text: "◯"; active: root.tool == 1; y: 10px; clicked => { root.pick-tool(1); } }
+                ToolBtn { text: "▭"; active: root.tool == 2; y: 10px; clicked => { root.pick-tool(2); } }
+                ToolBtn { text: "↗"; active: root.tool == 3; y: 10px; clicked => { root.pick-tool(3); } }
+                ToolBtn { text: "T"; active: root.tool == 4; y: 10px; clicked => { root.pick-tool(4); } }
+                ToolBtn { text: root.next-number; active: root.tool == 6; y: 10px; clicked => { root.pick-tool(6); } }
+                ToolBtn { text: "✎"; active: root.tool == 5; y: 10px; clicked => { root.pick-tool(5); } }
+                Rectangle { width: 8px; }
+                for c[i] in root.palette : Rectangle {
+                    width: i == root.color-idx ? 24px : 20px;
+                    height: self.width;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: self.width / 2;
+                    background: c;
+                    border-width: i == root.color-idx ? 2px : 1px;
+                    border-color: C.ink;
+                    TouchArea { clicked => { root.pick-color(i); } }
+                }
+                ToolBtn { text: root.stroke-idx == 0 ? "─" : (root.stroke-idx == 1 ? "━" : "▬"); y: 10px; clicked => { root.cycle-stroke(); } }
+                ToolBtn { text: "↶"; y: 10px; opacity: root.can-undo ? 1 : 0.35; clicked => { root.undo(); } }
+                if root.has-selection : ToolBtn { text: "🗑"; y: 10px; clicked => { root.delete-sel(); } }
+            }
+        }
+        area := Rectangle {
+            vertical-stretch: 1;
+            background: C.ink;
+            fs := FocusScope {
+                key-pressed(e) => {
+                    if (e.modifiers.control && (e.text == "z" || e.text == "Z")) { root.undo(); return accept; }
+                    if (e.text == Key.Delete) { root.delete-sel(); return accept; }
+                    reject
+                }
+                Image { source: root.canvas; width: parent.width; height: parent.height; image-fit: fill; }
+                TouchArea {
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                            fs.focus();
+                            root.ptr-down(self.mouse-x, self.mouse-y);
+                        }
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
+                            root.ptr-up(self.mouse-x, self.mouse-y);
+                        }
+                    }
+                    moved => { root.ptr-move(self.mouse-x, self.mouse-y); }
+                    double-clicked => { root.ptr-double(self.mouse-x, self.mouse-y); }
+                }
+            }
+        }
+        Rectangle {
+            background: white;
+            HorizontalLayout {
+                padding: 14px; spacing: 14px;
+                VerticalLayout {
+                    horizontal-stretch: 1; spacing: 4px;
+                    Text { text: "Mô tả ảnh"; font-size: 12px; font-weight: 600; color: C.muted; }
+                    TextEdit { text <=> root.desc; wrap: word-wrap; height: 100px; }
+                    Text {
+                        text: root.error != "" ? root.error : (root.desc.character-count > 600 ? root.desc.character-count + " ký tự · mô tả dài – ảnh này sẽ chiếm cả trang" : root.desc.character-count + " ký tự · ≤ 600 ký tự: 2 ảnh/trang");
+                        font-size: 11px; color: root.error != "" ? C.red : (root.desc.character-count > 600 ? C.warn : C.muted);
+                    }
+                }
+                VerticalLayout {
+                    width: 250px; spacing: 8px; alignment: end;
+                    if root.from-capture && root.is-new : Button { text: "Next — chụp tiếp"; primary: true; clicked => { root.save(true); } }
+                    if root.from-capture && root.is-new : Button { text: "Lưu & xong"; clicked => { root.save(false); } }
+                    if !(root.from-capture && root.is-new) : Button { text: "Lưu"; primary: true; clicked => { root.save(false); } }
+                    Button { text: root.is-new ? "Bỏ ảnh này" : "Huỷ thay đổi"; clicked => { root.discard-open = true; } }
+                }
+            }
+        }
+    }
+
+    if root.text-open : Rectangle {
+        background: #0006;
+        TouchArea { }
+        Rectangle {
+            width: 420px; height: 170px; background: white; border-radius: 10px;
+            VerticalLayout {
+                padding: 18px; spacing: 12px;
+                Text { text: "Chữ trên ảnh"; font-weight: 600; font-size: 15px; }
+                tl := LineEdit { text <=> root.text-value; placeholder-text: "Ví dụ: Sai độ cao"; accepted => { root.text-ok(root.text-value); } }
+                HorizontalLayout {
+                    alignment: end; spacing: 8px;
+                    Button { text: "Huỷ"; clicked => { root.text-cancel(); } }
+                    Button { text: "OK"; primary: true; clicked => { root.text-ok(root.text-value); } }
+                }
+            }
+        }
+        init => { tl.focus(); }
+    }
+
+    if root.discard-open : Rectangle {
+        background: #0006;
+        TouchArea { }
+        Rectangle {
+            width: 420px; height: 160px; background: white; border-radius: 10px;
+            VerticalLayout {
+                padding: 18px; spacing: 12px;
+                Text { text: root.is-new ? "Bỏ ảnh này?" : "Bỏ thay đổi?"; font-weight: 600; font-size: 15px; }
+                Text { text: root.is-new ? "Ảnh vừa chụp và phần đánh dấu sẽ không được lưu." : "Các chỉnh sửa chưa lưu sẽ mất."; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end; spacing: 8px;
+                    Button { text: "Tiếp tục sửa"; clicked => { root.discard-open = false; } }
+                    Button { text: "Bỏ"; primary: true; clicked => { root.discard-open = false; root.discard(); } }
+                }
+            }
+        }
+    }
+}
+
+export component RegionWindow inherits Window {
+    no-frame: true;
+    always-on-top: true;
+    background: black;
+    in property <image> shot;
+    in property <length> sel-x;
+    in property <length> sel-y;
+    in property <length> sel-w;
+    in property <length> sel-h;
+    in property <bool> has-sel;
+    in property <string> size-text;
+    callback down(length, length);
+    callback drag(length, length);
+    callback up(length, length);
+    callback cancel();
+
+    Image { source: root.shot; width: parent.width; height: parent.height; image-fit: fill; }
+    if !root.has-sel : Rectangle { background: #00000073; }
+    if root.has-sel : Rectangle { x: 0; y: 0; width: parent.width; height: root.sel-y; background: #00000073; }
+    if root.has-sel : Rectangle { x: 0; y: root.sel-y + root.sel-h; width: parent.width; height: parent.height - root.sel-y - root.sel-h; background: #00000073; }
+    if root.has-sel : Rectangle { x: 0; y: root.sel-y; width: root.sel-x; height: root.sel-h; background: #00000073; }
+    if root.has-sel : Rectangle { x: root.sel-x + root.sel-w; y: root.sel-y; width: parent.width - root.sel-x - root.sel-w; height: root.sel-h; background: #00000073; }
+    if root.has-sel : Rectangle { x: root.sel-x; y: root.sel-y; width: root.sel-w; height: root.sel-h; border-width: 2px; border-color: C.red; }
+    if root.has-sel : Text { x: root.sel-x + 4px; y: max(2px, root.sel-y - 20px); text: root.size-text; color: white; font-weight: 700; font-size: 13px; }
+    Rectangle {
+        y: 18px; height: 34px; width: hint.preferred-width + 28px; x: (parent.width - self.width) / 2;
+        background: #0F1820D2; border-radius: 6px;
+        hint := Text { text: "Kéo chuột để chọn vùng chụp · Esc hoặc chuột phải để huỷ"; color: white; font-size: 15px; font-weight: 700; }
+    }
+    fs := FocusScope {
+        key-pressed(e) => { if (e.text == Key.Escape) { root.cancel(); return accept; } reject }
+        TouchArea {
+            mouse-cursor: crosshair;
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.cancel(); }
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.down(self.mouse-x, self.mouse-y); }
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.up(self.mouse-x, self.mouse-y); }
+            }
+            moved => { root.drag(self.mouse-x, self.mouse-y); }
+        }
+    }
+    init => { fs.focus(); }
+}
+
+component Group inherits Rectangle {
+    in property <string> title;
+    background: white;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: C.line;
+    VerticalLayout {
+        padding: 14px; spacing: 8px;
+        Text { text: root.title; font-size: 12px; font-weight: 600; color: C.muted; }
+        @children
+    }
+}
+
+export component SettingsWindow inherits Window {
+    title: "Cài đặt – TNL SnapNote";
+    icon: root.win-icon;
+    preferred-width: 760px;
+    preferred-height: 820px;
+    background: C.bg;
+    default-font-family: "Segoe UI";
+
+    in property <image> win-icon;
+    in property <bool> signed-in;
+    in property <bool> signing-in;
+    in property <string> account-name;
+    in property <string> account-email;
+    in property <string> sync-text;
+    in property <bool> sync-error;
+    in property <bool> needs-sign-in;
+    in-out property <bool> auto-sync;
+    in-out property <bool> autostart;
+    in-out property <bool> auto-copy;
+    in-out property <bool> printscreen;
+    in property <string> ps-warning;
+    in-out property <float> delay;
+    in property <[string]> keys;
+    in-out property <bool> r-ctrl; in-out property <bool> r-alt; in-out property <bool> r-shift; in-out property <bool> r-win; in-out property <int> r-key;
+    in-out property <bool> f-ctrl; in-out property <bool> f-alt; in-out property <bool> f-shift; in-out property <bool> f-win; in-out property <int> f-key;
+    in property <string> hotkey-error;
+    in property <string> version;
+    in property <string> data-dir;
+
+    callback sign-in();
+    callback cancel-sign-in();
+    callback sync-now();
+    callback sign-out();
+    callback prefs-changed();
+    callback apply-hotkeys();
+    callback reset-hotkeys();
+    callback open-data-dir();
+
+    ScrollView {
+        VerticalLayout {
+            padding: 20px; spacing: 16px;
+            Group {
+                title: "Tài khoản";
+                if !root.signed-in : Text { text: "Chưa đăng nhập – dữ liệu chỉ lưu trên máy này. Đăng nhập Gmail để đồng bộ với Google Drive của tài khoản đó (My Drive / TNL SnapNote), dùng chung với app Android."; wrap: word-wrap; color: C.muted; font-size: 13px; }
+                if !root.signed-in && !root.signing-in : Button { text: "Đăng nhập bằng Google"; primary: true; clicked => { root.sign-in(); } }
+                if root.signing-in : Text { text: "Đang chờ đăng nhập trên trình duyệt… Hoàn tất ở trình duyệt rồi quay lại đây."; color: C.brand; wrap: word-wrap; }
+                if root.signing-in : Button { text: "Huỷ"; clicked => { root.cancel-sign-in(); } }
+                if root.signed-in : Text { text: root.account-name; font-weight: 600; font-size: 14px; }
+                if root.signed-in : Text { text: root.account-email; color: C.muted; font-size: 13px; }
+                if root.signed-in : Text { text: root.sync-text; color: root.sync-error ? C.red : C.muted; font-size: 13px; wrap: word-wrap; }
+                if root.signed-in : HorizontalLayout {
+                    spacing: 10px; alignment: start;
+                    Button { text: root.needs-sign-in ? "Đăng nhập lại" : "Đồng bộ ngay"; primary: true; clicked => { if (root.needs-sign-in) { root.sign-in(); } else { root.sync-now(); } } }
+                    Button { text: "Đổi tài khoản"; enabled: !root.signing-in; clicked => { root.sign-in(); } }
+                    Button { text: "Đăng xuất"; clicked => { root.sign-out(); } }
+                }
+                if root.signed-in : Switch { text: "Tự đồng bộ (mở app, 20 giây sau khi sửa, mỗi 5 phút)"; checked <=> root.auto-sync; toggled => { root.prefs-changed(); } }
+                if root.signed-in : Text { text: "Đăng xuất: dữ liệu vẫn giữ trên máy, chỉ ngừng đồng bộ."; font-size: 12px; color: C.muted; }
+            }
+            Group {
+                title: "Phím tắt chụp màn hình";
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Chụp vùng"; width: 140px; vertical-alignment: center; }
+                    CheckBox { text: "Ctrl"; checked <=> root.r-ctrl; }
+                    CheckBox { text: "Alt"; checked <=> root.r-alt; }
+                    CheckBox { text: "Shift"; checked <=> root.r-shift; }
+                    CheckBox { text: "Win"; checked <=> root.r-win; }
+                    ComboBox { model: root.keys; current-index <=> root.r-key; width: 80px; }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Chụp toàn màn hình"; width: 140px; vertical-alignment: center; }
+                    CheckBox { text: "Ctrl"; checked <=> root.f-ctrl; }
+                    CheckBox { text: "Alt"; checked <=> root.f-alt; }
+                    CheckBox { text: "Shift"; checked <=> root.f-shift; }
+                    CheckBox { text: "Win"; checked <=> root.f-win; }
+                    ComboBox { model: root.keys; current-index <=> root.f-key; width: 80px; }
+                }
+                if root.hotkey-error != "" : Text { text: root.hotkey-error; color: C.red; wrap: word-wrap; font-size: 12px; }
+                HorizontalLayout {
+                    spacing: 10px; alignment: start;
+                    Button { text: "Áp dụng"; primary: true; clicked => { root.apply-hotkeys(); } }
+                    Button { text: "Về mặc định"; clicked => { root.reset-hotkeys(); } }
+                }
+                Switch { text: "Dùng phím PrintScreen để chụp vùng"; checked <=> root.printscreen; toggled => { root.prefs-changed(); } }
+                if root.ps-warning != "" : Text { text: root.ps-warning; color: C.warn; wrap: word-wrap; font-size: 12px; }
+                Text { text: "Windows giữ tổ hợp phím cho TNL SnapNote nên phần mềm đang mở sẽ không nhận phím này."; font-size: 12px; color: C.muted; wrap: word-wrap; }
+            }
+            Group {
+                title: "Chụp & khởi động";
+                Text { text: "Chờ sau khi ẩn cửa sổ app: " + round(root.delay) + " ms"; }
+                Slider { minimum: 100; maximum: 1000; value <=> root.delay; released => { root.prefs-changed(); } }
+                Switch { text: "Tự copy ảnh vào clipboard sau khi lưu (Ctrl+V để gửi)"; checked <=> root.auto-copy; toggled => { root.prefs-changed(); } }
+                Switch { text: "Tự chạy khi khởi động Windows (ẩn dưới khay hệ thống)"; checked <=> root.autostart; toggled => { root.prefs-changed(); } }
+            }
+            Group {
+                title: "Thông tin";
+                Text { text: "TNL SnapNote cho Windows · " + root.version; }
+                Text { text: "Dữ liệu trên máy: " + root.data-dir; font-size: 12px; color: C.muted; wrap: word-wrap; }
+                HorizontalLayout { alignment: start; Button { text: "Mở thư mục dữ liệu"; clicked => { root.open-data-dir(); } } }
+            }
+        }
+    }
+}
+
+export component ExportWindow inherits Window {
+    title: "Xuất PDF – TNL SnapNote";
+    icon: root.win-icon;
+    preferred-width: 640px;
+    preferred-height: 780px;
+    background: C.bg;
+    default-font-family: "Segoe UI";
+
+    in property <image> win-icon;
+    in property <[ExportRow]> rows;
+    in-out property <bool> cover: true;
+    in-out property <bool> stamps: true;
+    in-out property <int> quality: 1;
+    in property <string> summary;
+    in property <bool> busy;
+    in property <float> progress;
+    in property <string> result;
+    callback toggle(int);
+    callback select-all();
+    callback options-changed();
+    callback export();
+    callback close-clicked();
+
+    VerticalLayout {
+        padding: 18px; spacing: 10px;
+        HorizontalLayout {
+            Text { text: "Chọn thẻ cần xuất"; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+            Button { text: "Chọn / bỏ chọn tất cả"; clicked => { root.select-all(); } }
+        }
+        Rectangle {
+            vertical-stretch: 1; background: white; border-radius: 10px; border-width: 1px; border-color: C.line;
+            ListView {
+                for r[i] in root.rows : HorizontalLayout {
+                    padding-left: r.kind == 0 ? 10px : 34px; padding-right: 12px; height: 38px;
+                    CheckBox { text: r.title; checked: r.checked; toggled => { root.toggle(i); } horizontal-stretch: 1; }
+                    Text { text: r.info; color: C.muted; font-size: 12px; vertical-alignment: center; }
+                }
+            }
+        }
+        Switch { text: "Trang bìa + mục lục"; checked <=> root.cover; toggled => { root.options-changed(); } }
+        Switch { text: "Ghi ngày giờ chụp dưới ảnh"; checked <=> root.stamps; toggled => { root.options-changed(); } }
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: "Chất lượng ảnh"; vertical-alignment: center; }
+            ComboBox { model: ["Nhẹ (Zalo)", "Vừa", "Gốc"]; current-index <=> root.quality; selected => { root.options-changed(); } }
+        }
+        if root.busy : Rectangle {
+            height: 6px; background: C.sep; border-radius: 3px;
+            Rectangle { x: 0; width: parent.width * root.progress; background: C.brand; border-radius: 3px; }
+        }
+        if root.result != "" : Text { text: root.result; color: C.brand; wrap: word-wrap; font-size: 12px; }
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: root.summary; color: C.muted; font-size: 13px; horizontal-stretch: 1; vertical-alignment: center; }
+            Button { text: "Đóng"; clicked => { root.close-clicked(); } }
+            Button { text: root.busy ? "Đang xuất…" : "Xuất PDF"; primary: true; enabled: !root.busy; clicked => { root.export(); } }
+        }
+    }
+}
+
+export component ConflictWindow inherits Window {
+    title: "Dữ liệu trên máy – TNL SnapNote";
+    icon: root.win-icon;
+    preferred-width: 600px;
+    preferred-height: 340px;
+    background: C.bg;
+    default-font-family: "Segoe UI";
+    in property <image> win-icon;
+    in property <string> email;
+    in property <string> owner-text;
+    callback merge();
+    callback separate();
+    callback cancel();
+    VerticalLayout {
+        padding: 22px; spacing: 12px;
+        Text { text: "Đăng nhập " + root.email; font-weight: 700; font-size: 17px; }
+        Text { text: root.owner-text; wrap: word-wrap; }
+        Text { text: "• Gộp: đưa dữ liệu trên máy vào tài khoản này và đồng bộ lên Drive của nó."; wrap: word-wrap; color: C.muted; }
+        Text { text: "• Để riêng: cất dữ liệu hiện tại (đăng nhập lại tài khoản cũ sẽ thấy lại), tải dữ liệu của tài khoản mới về."; wrap: word-wrap; color: C.muted; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 10px;
+            Button { text: "Huỷ"; clicked => { root.cancel(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: "Để riêng"; clicked => { root.separate(); } }
+            Button { text: "Gộp"; primary: true; clicked => { root.merge(); } }
+        }
+    }
+}

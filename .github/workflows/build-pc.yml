@@ -11,14 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: Swatinem/rust-cache@v2
         with:
-          gradle-version: '8.11.1'
+          workspaces: desktop-rs
 
       - name: Read version
         shell: bash
@@ -27,27 +24,32 @@ jobs:
           echo "B=$B" >> "$GITHUB_ENV"
           echo "SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
 
-      - name: OAuth client secret from repo Secrets
+      - name: Check OAuth secret
         shell: bash
         env:
           CSEC: ${{ secrets.DESKTOP_CLIENT_SECRET }}
         run: |
-          if [ -z "$CSEC" ]; then
-            echo "::warning::Thiếu Secret DESKTOP_CLIENT_SECRET – bản build này chưa đăng nhập Google được"
-          else
-            printf "\nclient_secret=%s\n" "$CSEC" >> desktop/src/main/resources/oauth.properties
-          fi
+          if [ -z "$CSEC" ]; then echo "::warning::Thiếu Secret DESKTOP_CLIENT_SECRET – bản build này chưa đăng nhập Google được"; fi
 
-      - name: Build MSI + app folder
-        run: gradle :desktop:packageMsi :desktop:createDistributable --stacktrace --no-daemon
+      - name: Build (cargo release)
+        working-directory: desktop-rs
+        env:
+          TNL_CLIENT_SECRET: ${{ secrets.DESKTOP_CLIENT_SECRET }}
+        run: cargo build --release --locked
 
-      - name: Collect outputs
+      - name: MSI (WiX 5)
         shell: pwsh
         run: |
+          dotnet tool install --global wix --version 5.0.2
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          $msi = Get-ChildItem -Recurse desktop/build/compose/binaries/main/msi -Filter *.msi | Select-Object -First 1
-          Copy-Item $msi.FullName "out/TNL-SnapNote-PC-b$env:B-$env:SHA.msi"
-          Compress-Archive -Path "desktop/build/compose/binaries/main/app/TNL SnapNote" -DestinationPath "out/TNL-SnapNote-PC-b$env:B-$env:SHA-portable.zip"
+          wix build desktop-rs/wix/TNL-SnapNote.wxs -arch x64 -d Version=1.0.$env:B.0 -d ExePath=desktop-rs/target/release/TNL-SnapNote.exe -o "out/TNL-SnapNote-PC-b$env:B-$env:SHA.msi"
+
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "pkg/TNL SnapNote" | Out-Null
+          Copy-Item desktop-rs/target/release/TNL-SnapNote.exe "pkg/TNL SnapNote/"
+          Compress-Archive -Path "pkg/TNL SnapNote" -DestinationPath "out/TNL-SnapNote-PC-b$env:B-$env:SHA-portable.zip"
           Get-ChildItem out
 
       - uses: actions/upload-artifact@v4

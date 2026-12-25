@@ -15,4 +15,3 @@ dependencyResolutionManagement {
 rootProject.name = "TNL-SnapNote"
 include(":shared")
 include(":app")
-include(":desktop")

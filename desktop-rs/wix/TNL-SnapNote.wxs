@@ -1,0 +1,28 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="TNL SnapNote" Manufacturer="TNL" Version="$(Version)"
+           UpgradeCode="6f0c2a9e-3b1d-4c55-9a1e-7d2b6c8e4f10" Scope="perUser" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="Đã có bản TNL SnapNote mới hơn." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="TNL SnapNote">
+          <Component Id="MainExe" Guid="3a9f6d1e-8c42-4b7a-9e15-2f0d7c6b5a41">
+            <File Id="AppExe" Source="$(ExePath)" Name="TNL-SnapNote.exe" />
+            <RegistryValue Root="HKCU" Key="Software\TNL\SnapNote" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+            <RemoveFolder Id="RmInstall" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartShortcut" Guid="b7e2c9a4-1d6f-4e83-a5b0-6c9d2e7f8a13">
+        <Shortcut Id="StartMenuShortcut" Name="TNL SnapNote" Target="[INSTALLFOLDER]TNL-SnapNote.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\TNL\SnapNote" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Main">
+      <ComponentRef Id="MainExe" />
+      <ComponentRef Id="StartShortcut" />
+    </Feature>
+  </Package>
+</Wix>
